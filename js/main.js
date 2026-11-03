@@ -7,6 +7,7 @@ import { BmiModule } from './modules/bmi.js';
 import { WeatherModule } from './modules/weather.js';
 import { CalendarModule } from './modules/calendar.js';
 import { GoalsModule } from './modules/goals.js';
+import { PwaModule } from './pwa.js';
 
 // Global App State
 let currentTool = 'dashboard';
@@ -107,6 +108,9 @@ export function initApp() {
     setupFooter();
     setupThemeIcons();
     setupSwipes();
+
+    // PWA layer — service worker, offline badge, install button
+    PwaModule.init();
 }
 
 // compat shim: plain scripts (calc/enhance) call showToast(...) directly

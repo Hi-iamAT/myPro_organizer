@@ -219,6 +219,42 @@ nav#mainNav {
     box-shadow: 0 4px 12px rgba(108, 99, 255, 0.15);
 }
 
+/* ── PWA: offline badge (hidden unless the device is offline) ── */
+.net-badge {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+    animation: badgeIn 0.35s ease;
+}
+
+.net-badge.show {
+    display: inline-flex;
+}
+
+.net-badge svg {
+    width: 14px;
+    height: 14px;
+}
+
+@keyframes badgeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 600px) {
+    .net-badge { font-size: 0.68rem; padding: 4px 9px; gap: 5px; }
+    .net-badge svg { width: 12px; height: 12px; }
+}
+
 /* ============================================================
    APP SHELL (Sidebar + Main Panel)
    ============================================================ */

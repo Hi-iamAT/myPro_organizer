@@ -105,6 +105,18 @@ python3 -m http.server 5500
 
 No build step, no install, no dependencies. Internet access is only needed for the live features (weather, prayer times, currency rates, Google Fonts) — everything else works fully offline.
 
+## 📶 Works Offline (PWA)
+
+FlowDesk is a **Progressive Web App** — on the first (online) visit the service worker (`sw.js`) pre-caches every app file (HTML · CSS · JS · icons · fonts). After that the app opens and runs **even with no network at all**:
+
+- **First visit (online)** — all assets are cached silently; from the next visit on, every load is instant and network-free.
+- **Fully offline** — all tools (To-Do, Notes, Calculator, Timer, BMI, Goals) work normally; live features (weather, prayer times, currency rates) gracefully show your **last cached data** stored in `localStorage`.
+- **Offline badge** — a small ⚡ badge appears in the navbar whenever the device goes offline, and a *"Back online ✓"* toast appears on reconnect.
+- **Installable** — an **Install** button appears in the navbar (desktop Chrome/Edge) offering to install FlowDesk as a standalone app — it then opens in its own window like a native app. On iOS Safari use *Share → Add to Home Screen*.
+- **Auto-updates** — when you ship a new version, it's cached on the next online visit and a *"FlowDesk updated — reload to apply"* toast appears; old cache versions are cleaned up automatically.
+
+> The service worker requires **HTTPS** (or `localhost`) — so the offline mode works on the hosted site and local testing, not on `file://`. To force a full cache refresh after big changes, bump `CACHE_VERSION` in `sw.js`.
+
 ---
 
 ## 🗂️ Project Structure
@@ -130,8 +142,12 @@ myPro_organizer/
 │       ├── weather.js      # Weather fetch (geolocation → IP fallback) + render
 │       ├── calendar.js     # Calendar grid (Bengali/Hijri/holidays) + prayer engine
 │       └── goals.js        # Daily goals heatmap, drawer & streak stats
-├── screenshots/            # README UI screenshots
-└── README.md               # This documentation
+├── sw.js                     # Service worker — pre-caches all assets for offline use
+├── manifest.json             # PWA manifest — app name, icons, install behaviour
+├── js/pwa.js                 # SW registration, offline status badge, install prompt
+├── icons/                    # App icons (PWA manifest & iOS home-screen)
+├── screenshots/              # README UI screenshots
+└── README.md                 # This documentation
 ```
 
 ### How the modules fit together
