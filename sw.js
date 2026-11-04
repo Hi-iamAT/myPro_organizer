@@ -17,8 +17,13 @@
    ⚠️ Bump CACHE_VERSION whenever you ship changed files —
       that triggers re-caching of everything on the next visit.
    ============================================================ */
-const CACHE_VERSION = 'flowdesk-v1.0.0';
+const CACHE_VERSION = 'flowdesk-v1.0.1';
 const RUNTIME_CACHE = 'flowdesk-runtime';
+
+// Max wait for a live network response on page loads. If the device is
+// "connected" but data-less (exhausted mobile pack, captive portal, dead
+// DNS), fetch() can hang — this cap switches to the cached app fast.
+const NAV_TIMEOUT = 3000; // ms
 
 const PRECACHE_URLS = [
     './',
@@ -87,12 +92,16 @@ self.addEventListener('fetch', (event) => {
     // Page navigations — try the network first so updates arrive promptly,
     // fall back to the cached app when offline. The cached index.html is
     // also the offline "fallback page".
+    //
+    // ⏱ The network attempt is raced against a short timeout: a device can
+    // report "online" (navigator.onLine) yet have *no usable data* — e.g.
+    // cellular data pack exhausted while the radio stays connected. In that
+    // state fetch() doesn't fail, it HANGS for a long time, and a plain
+    // network-first strategy would spin/error instead of serving the cache.
     if (req.mode === 'navigate') {
         event.respondWith(
-            fetch(req)
-                .then((res) =>
-                    cachePut(req, res, CACHE_VERSION)
-                )
+            fetchWithTimeout(req, NAV_TIMEOUT)
+                .then((res) => cachePut(req, res, CACHE_VERSION))
                 .catch(() =>
                     caches.match(req).then((hit) =>
                         hit || caches.match('./index.html')
@@ -107,6 +116,15 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ── helpers ── */
+
+// Race a fetch against a timer. Winner of the race decides the path:
+// network wins → fresh page from the server; timeout/failure → cache.
+function fetchWithTimeout(req, ms) {
+    return Promise.race([
+        fetch(req),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('network-timeout')), ms))
+    ]);
+}
 
 // Serve from cache if we have it; fetch in the background and refresh the copy.
 function staleWhileRevalidate(req, cacheName) {
