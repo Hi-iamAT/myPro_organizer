@@ -10,7 +10,7 @@
 
 ## 📸 Screenshots & Preview
 
-A tour of the FlowDesk dark & light productivity hub interface across all core widgets:
+A tour of the FlowDesk dark & light productivity hub interface across all core widgets :
 
 ### 🖥️ Main Dashboard Overview
 <p align="center">
