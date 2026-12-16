@@ -1,6 +1,7 @@
 import { Store } from './store.js';
-import { dayKeyStr } from './utils.js';
+import { dayKeyStr, escapeHtml } from './utils.js';
 import { TodoModule } from './modules/todo.js';
+import { TodoReminderEngine } from './modules/todo-reminders.js';
 import { NotesModule } from './modules/notes.js';
 import { TimerModule } from './modules/timer.js';
 import { BmiModule } from './modules/bmi.js';
@@ -20,6 +21,11 @@ export function initApp() {
     GoalsModule.init();
     BmiModule.init();
     TodoModule.loadTodos();
+    TodoReminderEngine.init({
+        getTodos: () => TodoModule.getTodos(),
+        onComplete: (id) => TodoModule.completeById(id),
+        onView: (id) => TodoModule.openById(id)
+    });
     NotesModule.renderNotesList();
 
     // Expose utility functions for plain scripts (calc.js, enhance.js)
@@ -45,6 +51,13 @@ export function initApp() {
     window.toggleDoneTasksPanel = () => TodoModule.toggleDoneTasksPanel();
     window.clearCompleted = () => TodoModule.clearCompleted();
     window.loadTodos = () => TodoModule.loadTodos();
+    window.toggleTodoReminders = (e) => TodoReminderEngine.toggleEnabled(e);
+    window.toggleTodoReminderSound = (e) => TodoReminderEngine.toggleSound(e);
+    window.requestTodoNotifPerm = () => TodoReminderEngine.requestNotifPermission();
+    window.testTodoReminder = () => TodoReminderEngine.testAlert();
+    window.dismissTodoAlert = (k) => TodoReminderEngine.dismissAlert(k);
+    window.completeTodoFromAlert = (k, id) => TodoReminderEngine.completeFromAlert(k, id);
+    window.viewTodoFromAlert = (id) => TodoReminderEngine.viewFromAlert(id);
 
     window.addNewNote = () => NotesModule.addNewNote();
     window.openNote = (id) => NotesModule.openNote(id);
@@ -89,6 +102,7 @@ export function initApp() {
     window.prevDgMonth = () => GoalsModule.prevDgMonth();
     window.nextDgMonth = () => GoalsModule.nextDgMonth();
     window.openDgDay = (d) => GoalsModule.openDgDay(d);
+    window.openDgToday = () => GoalsModule.openDgDay(dayKeyStr(new Date()));
     window.closeDgDay = () => GoalsModule.closeDgDay();
     window.addDgGoal = () => GoalsModule.addDgGoal();
     window.toggleDgGoal = (id) => GoalsModule.toggleDgGoal(id);
@@ -108,6 +122,7 @@ export function initApp() {
     setupFooter();
     setupThemeIcons();
     setupSwipes();
+    setupModals();
 
     // PWA layer — service worker, offline badge, install button
     PwaModule.init();
@@ -160,11 +175,12 @@ function toggleTheme() {
 
 function switchTool(tool, btn) {
     if (currentTool === tool) return;
+    const targetBtn = btn || document.getElementById('nav-' + tool);
     document.querySelectorAll('.tool-panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.sidebar-item').forEach(b => b.classList.remove('active'));
     const panel = document.getElementById('panel-' + tool);
     if (panel) panel.classList.add('active');
-    if (btn) btn.classList.add('active');
+    if (targetBtn) targetBtn.classList.add('active');
     currentTool = tool;
     if (tool === 'weather' && !WeatherModule.weatherFetched) WeatherModule.fetchWeather();
     if (window.FlowEnh) window.FlowEnh.onToolChange(tool);
@@ -209,7 +225,7 @@ function handleImportFile(event) {
             window.showToast('Invalid JSON file.', 'error');
             return;
         }
-        if (typeof parsed !== 'object' || Array.isArray(parsed)) {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
             window.showToast('Unrecognised file format.', 'error');
             return;
         }
@@ -223,7 +239,7 @@ function showImportModal(data) {
     const todoCount = Array.isArray(data.todos) ? data.todos.length : 0;
     const noteCount = Array.isArray(data.notes) ? data.notes.length : 0;
     const dgCount = (data.dgGoals && typeof data.dgGoals === 'object') ? Object.keys(data.dgGoals).length : 0;
-    const exportedOn = data.exported ? new Date(data.exported).toLocaleString() : 'Unknown';
+    const exportedOn = escapeHtml(data.exported ? new Date(data.exported).toLocaleString() : 'Unknown');
 
     let modal = document.getElementById('importModal');
     if (!modal) {
@@ -234,6 +250,9 @@ function showImportModal(data) {
             display:flex; align-items:center; justify-content:center;
             background:rgba(0,0,0,0.55); backdrop-filter:blur(6px);
         `;
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeImportModal();
+        });
         document.body.appendChild(modal);
     }
 
@@ -251,10 +270,10 @@ function showImportModal(data) {
                     <path d="M12 16V7M9 10l3-3 3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                     <path d="M5 17v1a2 2 0 002 2h10a2 2 0 002-2v-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                <h2 style="margin:0;font-size:1.15rem;font-weight:700;color:var(--text)">Import Data</h2>
+                <h2 style="margin:0;font-size:1.15rem;font-weight:700;color:var(--txt)">Import Data</h2>
             </div>
 
-            <p style="margin:0 0 14px;font-size:0.82rem;color:var(--text-muted)">Exported on: <strong>${exportedOn}</strong></p>
+            <p style="margin:0 0 14px;font-size:0.82rem;color:var(--txt-2)">Exported on: <strong>${exportedOn}</strong></p>
 
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px;">
                 ${[
@@ -263,13 +282,13 @@ function showImportModal(data) {
                     ['🎯 Daily Goals', dgCount + ' days'],
                 ].map(([label, val]) => `
                     <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px 14px;">
-                        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:3px">${label}</div>
-                        <div style="font-size:1.1rem;font-weight:700;color:var(--text)">${val}</div>
+                        <div style="font-size:0.75rem;color:var(--txt-2);margin-bottom:3px">${label}</div>
+                        <div style="font-size:1.1rem;font-weight:700;color:var(--txt)">${val}</div>
                     </div>
                 `).join('')}
             </div>
 
-            <p style="margin:0 0 20px;font-size:0.83rem;color:var(--text-muted);
+            <p style="margin:0 0 20px;font-size:0.83rem;color:var(--txt-2);
                 background:rgba(255,165,0,0.1);border:1px solid rgba(255,165,0,0.3);
                 border-radius:8px;padding:10px 12px;">
                 ⚠️ <strong>Merge</strong> will add imported items alongside your existing data.<br>
@@ -279,7 +298,7 @@ function showImportModal(data) {
             <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
                 <button onclick="closeImportModal()" style="
                     padding:9px 18px;border-radius:8px;border:1px solid var(--border);
-                    background:transparent;color:var(--text);cursor:pointer;font-size:0.88rem;
+                    background:transparent;color:var(--txt);cursor:pointer;font-size:0.88rem;
                 ">Cancel</button>
                 <button onclick="applyImport('replace')" style="
                     padding:9px 18px;border-radius:8px;border:none;
@@ -326,6 +345,11 @@ function applyImport(mode) {
 
     closeImportModal();
     TodoModule.loadTodos();
+    TodoReminderEngine.init({
+        getTodos: () => TodoModule.getTodos(),
+        onComplete: (id) => TodoModule.completeById(id),
+        onView: (id) => TodoModule.openById(id)
+    });
     NotesModule.renderNotesList();
     if (window.FlowEnh) window.FlowEnh.refreshDashboard();
     const modeLabel = mode === 'replace' ? 'replaced' : 'merged';
@@ -353,4 +377,50 @@ function setupSwipes() {
             switchTool(t, document.getElementById('nav-' + t));
         }
     }, { passive: true });
+}
+
+function setupModals() {
+    const taskModal = document.getElementById('taskModal');
+    const customTimerModal = document.getElementById('customTimerModal');
+    const todoInput = document.getElementById('todoInput');
+    const customTimerInput = document.getElementById('customTimerInput');
+
+    if (taskModal) {
+        taskModal.addEventListener('click', (e) => {
+            if (e.target === taskModal) TodoModule.closeTaskEditor();
+        });
+    }
+    if (customTimerModal) {
+        customTimerModal.addEventListener('click', (e) => {
+            if (e.target === customTimerModal) TimerModule.closeCustomTimerModal();
+        });
+    }
+    if (todoInput) {
+        todoInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                TodoModule.saveTodo();
+            }
+        });
+    }
+    if (customTimerInput) {
+        customTimerInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                TimerModule.applyCustomTimer();
+            }
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (taskModal && taskModal.style.display === 'flex') {
+            TodoModule.closeTaskEditor();
+        } else if (customTimerModal && customTimerModal.style.display === 'flex') {
+            TimerModule.closeCustomTimerModal();
+        } else {
+            const imp = document.getElementById('importModal');
+            if (imp && imp.style.display === 'flex') closeImportModal();
+        }
+    });
 }

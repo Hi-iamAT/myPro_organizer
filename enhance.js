@@ -95,6 +95,7 @@
         switch (todoFilter) {
             case 'today': return !!due && dayKey(due) === dayKey(now);
             case 'week': { if (!due) return false; const lim = new Date(now); lim.setDate(lim.getDate() + 7); return due <= lim; }
+            case 'urgent': { if (!due) return false; const diff = due - now; return diff > 0 && diff <= 72 * 3600000; }
             case 'high': return (t.priority || 'low') === 'high';
             case 'nodate': return !due;
             default: return true;
@@ -256,8 +257,17 @@
             const li = el('li', 'dash-item');
             const dot = el('span', 'dash-dot'); dot.dataset.p = t.priority || 'low';
             const txt = el('span', 'dash-item-text', t.text || '(untitled)');
+            li.append(dot, txt);
+            if (t.date) {
+                const diff = new Date(t.date) - now;
+                if (diff > 0 && diff <= 24 * 3600000) {
+                    li.appendChild(el('span', 'dash-urg-pill tier-1d', '24h · Hourly'));
+                } else if (diff > 0 && diff <= 72 * 3600000) {
+                    li.appendChild(el('span', 'dash-urg-pill tier-3d', '≤3d'));
+                }
+            }
             const when = el('span', 'dash-item-meta', t.date ? new Date(t.date).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'No date');
-            li.append(dot, txt, when);
+            li.appendChild(when);
             ul.appendChild(li);
         });
         tc.appendChild(ul);
@@ -476,13 +486,31 @@
 
     window.FlowEnh = {
         todoMatches, setTodoFilter, renderWeatherExtra, logFocus, bmiExtra,
-        refreshDashboard, onToolChange, openPalette, closePalette, focusSummary
+        refreshDashboard, onToolChange, openPalette, closePalette, focusSummary, syncPin
     };
+
+    function setupPointerSpotlight() {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        let lastTarget = null;
+        document.addEventListener('pointermove', (e) => {
+            const card = e.target.closest?.('.dash-card, .dash-stat');
+            if (lastTarget && lastTarget !== card) {
+                lastTarget.style.removeProperty('--mx');
+                lastTarget.style.removeProperty('--my');
+            }
+            if (!card) { lastTarget = null; return; }
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
+            card.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+            lastTarget = card;
+        }, { passive: true });
+    }
 
     function init() {
         injectPinButton();
         renderFocusStats();
         refreshDashboard();
+        setupPointerSpotlight();
         // Wrap window.openNote here, not at script eval: this defer script runs
         // before the module that defines window.openNote, but window load
         // fires after it.

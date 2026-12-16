@@ -1,11 +1,21 @@
 import { Store } from '../store.js';
 import { escapeHtml, showToast } from '../utils.js';
+import { TodoReminderEngine, getTodoTierInfo } from './todo-reminders.js';
 
 let todos = Store.get('todos', []);
 let editingTodoIndex = -1;
 let selectedPriority = 'low';
 let selectedSegment = 'Other';
 let showDoneTasksPanel = false;
+let todoRefreshTimer = null;
+
+function ensureTodoId(t) {
+    if (!t.id) {
+        t.id = 'td_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+        return true;
+    }
+    return false;
+}
 
 const todoList = document.getElementById('todoList');
 const emptyState = document.getElementById('emptyState');
@@ -15,8 +25,9 @@ export const TodoModule = {
         let hasChanges = false;
         const now = new Date();
 
-        // Auto-complete tasks that are past due
+        // Backfill stable IDs & auto-complete tasks that are past due
         todos.forEach(t => {
+            if (ensureTodoId(t)) hasChanges = true;
             if (!t.completed && t.date) {
                 const due = new Date(t.date);
                 if (now > due) {
@@ -26,18 +37,27 @@ export const TodoModule = {
             }
         });
 
-        if (hasChanges) {
-            Store.save('todos', todos);
-        }
-
         // Sort by date: tasks with dates first (earliest to latest), then tasks without dates.
+        const orderBefore = todos.map(t => t.id).join(',');
         todos.sort((a, b) => {
             if (a.date && b.date) return new Date(a.date) - new Date(b.date);
             if (a.date) return -1;
             if (b.date) return 1;
             return 0;
         });
-        Store.save('todos', todos);
+        const orderAfter = todos.map(t => t.id).join(',');
+
+        if (hasChanges || orderBefore !== orderAfter) {
+            Store.save('todos', todos);
+        }
+
+        if (!todoRefreshTimer) {
+            todoRefreshTimer = setInterval(() => {
+                if (!document.hidden && window.currentTool === 'todo') {
+                    this.loadTodos();
+                }
+            }, 30000);
+        }
 
         const activeTodos = todos.filter(t => !t.completed);
         const doneTodos = todos.filter(t => t.completed);
@@ -57,6 +77,7 @@ export const TodoModule = {
         });
 
         this.updateStats();
+        TodoReminderEngine.check();
     },
 
     addTodoElement(todo, index, targetList) {
@@ -67,7 +88,7 @@ export const TodoModule = {
         const segment = todo.segment || 'Other';
         const sColors = { 'CT': '#8b5cf6', 'Mid': '#ec4899', 'Final': '#f59e0b', 'Other': '#6b7280', 'Custom': '#10b981' };
         const sColor = sColors[segment] || sColors['Custom'];
-        const segmentBadge = `<span style="font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; background: ${sColor}20; color: ${sColor}; font-weight: 600; margin-right: 6px;">${segment}</span>`;
+        const segmentBadge = `<span style="font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; background: ${sColor}20; color: ${sColor}; font-weight: 600; margin-right: 6px;">${escapeHtml(segment)}</span>`;
 
         let dateHtml = '';
         let isUrgent = false;
@@ -109,11 +130,15 @@ export const TodoModule = {
             }
 
             const countdownBadge = `<span class="todo-countdown ${badgeClass}">${countdownLabel}</span>`;
+            const tierInfo = getTodoTierInfo(todo, today);
+            const tierChip = tierInfo
+                ? `<span class="todo-tier-chip ${tierInfo.tier === '1d' ? 'tier-1d' : 'tier-3d'}" title="${tierInfo.tier === '1d' ? `Next hourly alert in ${tierInfo.minsToNextHour}m` : 'Final 3 days daily alert active'}">${tierInfo.tier === '1d' ? `⚡ Hourly Alert · next in ${tierInfo.minsToNextHour}m` : '⏳ 3-Day Alert'}</span>`
+                : '';
 
             dateHtml = `<span class="todo-date-preview" style="font-size:0.75rem; color:var(--brand); display:flex; align-items:center; gap:4px; margin-top:2px; flex-wrap:wrap;">
                 <svg viewBox="0 0 20 20" fill="currentColor" style="width:12px; height:12px;"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd"/></svg>
                 ${due.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                ${due.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}${countdownBadge}
+                ${due.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}${countdownBadge}${tierChip}
             </span>`;
         }
 
@@ -242,9 +267,12 @@ export const TodoModule = {
 
         if (editingTodoIndex >= 0) {
             todos[editingTodoIndex] = { ...todos[editingTodoIndex], text, note, date, priority: selectedPriority, segment: finalSegment };
+            ensureTodoId(todos[editingTodoIndex]);
             showToast('Task updated ✓', 'success');
         } else {
-            todos.push({ text, note, date, priority: selectedPriority, segment: finalSegment, completed: false });
+            const newTask = { text, note, date, priority: selectedPriority, segment: finalSegment, completed: false };
+            ensureTodoId(newTask);
+            todos.push(newTask);
             showToast('Task added ✓', 'success');
         }
         this.closeTaskEditor();
@@ -306,12 +334,17 @@ export const TodoModule = {
         if (mode === 'replace') {
             todos = items
                 .filter(t => t && typeof t === 'object' && (t.text || '').trim())
-                .map(t => ({ text: t.text, note: t.note || '', date: t.date || '', priority: t.priority || 'low', segment: t.segment || 'Other', completed: !!t.completed }));
+                .map(t => {
+                    const norm = { id: t.id, text: t.text, note: t.note || '', date: t.date || '', priority: t.priority || 'low', segment: t.segment || 'Other', completed: !!t.completed };
+                    ensureTodoId(norm);
+                    return norm;
+                });
         } else {
             const existing = new Set(todos.map(sig));
             items.forEach(t => {
                 if (!t || typeof t !== 'object' || !(t.text || '').trim() || existing.has(sig(t))) return;
-                const norm = { text: t.text, note: t.note || '', date: t.date || '', priority: t.priority || 'low', segment: t.segment || 'Other', completed: !!t.completed };
+                const norm = { id: t.id, text: t.text, note: t.note || '', date: t.date || '', priority: t.priority || 'low', segment: t.segment || 'Other', completed: !!t.completed };
+                ensureTodoId(norm);
                 todos.push(norm);
                 existing.add(sig(norm));
             });
@@ -319,6 +352,25 @@ export const TodoModule = {
 
         Store.save('todos', todos);
         this.loadTodos();
+    },
+
+    /** Complete a task by stable ID (used by TodoReminderEngine). */
+    completeById(id) {
+        const idx = todos.findIndex(t => t.id === id);
+        if (idx === -1) return;
+        todos[idx].completed = true;
+        Store.save('todos', todos);
+        this.loadTodos();
+        if (window.FlowEnh) window.FlowEnh.refreshDashboard();
+        showToast('Task completed ✓', 'success');
+    },
+
+    /** Open a task in the editor by stable ID (used by TodoReminderEngine). */
+    openById(id) {
+        const idx = todos.findIndex(t => t.id === id);
+        if (idx === -1) return;
+        window.switchTool?.('todo', document.getElementById('nav-todo'));
+        this.openEditTask(idx);
     },
 
     /** Getter for enhance.js (accessed via window.todos) */

@@ -50,7 +50,8 @@ export const NotesModule = {
             this.renderNotesList();
             if (activeNoteEditor) activeNoteEditor.style.display = 'none';
             if (noteEditorEmpty) noteEditorEmpty.style.display = 'flex';
-            document.querySelector('.panel-split')?.classList.remove('mobile-editor-active');
+            document.querySelector('#panel-notes .panel-split')?.classList.remove('mobile-editor-active');
+            window.FlowEnh?.syncPin?.();
             return;
         }
         activeNoteId = id;
@@ -65,7 +66,8 @@ export const NotesModule = {
         if (activeNoteTitle) activeNoteTitle.value = note.title || '';
         if (activeNoteContent) activeNoteContent.innerHTML = note.content || '';
         if (activeNoteThemeColor) activeNoteThemeColor.value = note.theme || '#6C63FF';
-        document.querySelector('.panel-split')?.classList.add('mobile-editor-active');
+        document.querySelector('#panel-notes .panel-split')?.classList.add('mobile-editor-active');
+        window.FlowEnh?.syncPin?.();
     },
 
     addNewNote() {
@@ -84,7 +86,8 @@ export const NotesModule = {
         activeNoteId = null;
         if (activeNoteEditor) activeNoteEditor.style.display = 'none';
         if (noteEditorEmpty) noteEditorEmpty.style.display = 'flex';
-        document.querySelector('.panel-split')?.classList.remove('mobile-editor-active');
+        document.querySelector('#panel-notes .panel-split')?.classList.remove('mobile-editor-active');
+        window.FlowEnh?.syncPin?.();
         this.renderNotesList();
     },
 

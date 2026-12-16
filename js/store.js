@@ -4,13 +4,26 @@
  */
 export const Store = {
     save(key, data) {
-        localStorage.setItem(key, JSON.stringify(data));
+        try {
+            localStorage.setItem(key, JSON.stringify(data));
+        } catch (err) {
+            console.warn(`Store.save(${key}) failed:`, err);
+        }
     },
     get(key, defaultValue = null) {
-        const data = localStorage.getItem(key);
-        return data ? JSON.parse(data) : defaultValue;
+        try {
+            const data = localStorage.getItem(key);
+            return data ? JSON.parse(data) : defaultValue;
+        } catch (err) {
+            console.warn(`Store.get(${key}) failed:`, err);
+            return defaultValue;
+        }
     },
     remove(key) {
-        localStorage.removeItem(key);
+        try {
+            localStorage.removeItem(key);
+        } catch (err) {
+            console.warn(`Store.remove(${key}) failed:`, err);
+        }
     }
 };

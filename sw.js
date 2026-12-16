@@ -17,7 +17,7 @@
    ⚠️ Bump CACHE_VERSION whenever you ship changed files —
       that triggers re-caching of everything on the next visit.
    ============================================================ */
-const CACHE_VERSION = 'flowdesk-v1.0.1';
+const CACHE_VERSION = 'flowdesk-v2.0.0';
 const RUNTIME_CACHE = 'flowdesk-runtime';
 
 // Max wait for a live network response on page loads. If the device is
@@ -38,6 +38,7 @@ const PRECACHE_URLS = [
     './js/utils.js',
     './js/pwa.js',
     './js/modules/todo.js',
+    './js/modules/todo-reminders.js',
     './js/modules/notes.js',
     './js/modules/timer.js',
     './js/modules/bmi.js',

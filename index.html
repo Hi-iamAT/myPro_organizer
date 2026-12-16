@@ -289,12 +289,33 @@
                                 </svg>
                             </button>
                         </div>
+                        <div class="todo-radar-bar" id="todoReminderBar">
+                            <div class="radar-status">
+                                <span class="radar-pulse" aria-hidden="true"></span>
+                                <span class="radar-title">Deadline Radar</span>
+                                <span class="radar-pill tier-1d" title="Tasks within 24 hours (hourly alerts)"><strong id="radarCount1d">0</strong> ≤24h · Hourly</span>
+                                <span class="radar-pill tier-3d" title="Tasks within 3 days (daily alerts)"><strong id="radarCount3d">0</strong> ≤3d</span>
+                            </div>
+                            <div class="radar-controls">
+                                <label class="radar-toggle" title="Auto-remind at 3 days (daily) & final 24h (hourly)">
+                                    <input type="checkbox" id="todoReminderToggle" checked onchange="toggleTodoReminders(this.checked)">
+                                    <span>Auto-Alerts</span>
+                                </label>
+                                <label class="radar-toggle" title="Play chime on deadline alert">
+                                    <input type="checkbox" id="todoReminderSoundToggle" checked onchange="toggleTodoReminderSound(this.checked)">
+                                    <span>Sound</span>
+                                </label>
+                                <button type="button" class="radar-btn" id="todoNotifPermBtn" onclick="requestTodoNotifPerm()" style="display:none">Enable Desktop Alerts</button>
+                                <button type="button" class="radar-btn" onclick="testTodoReminder()" title="Preview deadline reminder alert">Test Alert</button>
+                            </div>
+                        </div>
                         <div class="list-toolbar" id="todoToolbar">
                             <input type="search" id="todoSearch" class="list-search" placeholder="Search tasks…  ( / )"
                                 aria-label="Search tasks" oninput="loadTodos()">
                             <div class="chip-group" role="group" aria-label="Filter tasks">
                                 <button type="button" class="filter-chip active" data-filter="all" onclick="FlowEnh.setTodoFilter('all', this)">All</button>
                                 <button type="button" class="filter-chip" data-filter="today" onclick="FlowEnh.setTodoFilter('today', this)">Today</button>
+                                <button type="button" class="filter-chip" data-filter="urgent" onclick="FlowEnh.setTodoFilter('urgent', this)">Urgent (≤3d)</button>
                                 <button type="button" class="filter-chip" data-filter="week" onclick="FlowEnh.setTodoFilter('week', this)">7 days</button>
                                 <button type="button" class="filter-chip" data-filter="high" onclick="FlowEnh.setTodoFilter('high', this)">High</button>
                                 <button type="button" class="filter-chip" data-filter="nodate" onclick="FlowEnh.setTodoFilter('nodate', this)">No date</button>
@@ -1050,7 +1071,7 @@
                             <path d="M24 16v16M16 24h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                         </svg>
                         <p>Start tracking your daily goals<br>Create your first goal and watch your progress grow.</p>
-                        <button class="btn-primary" onclick="openDgDay(new Date().toISOString().split('T')[0])" style="margin-top: 16px;">+ Add Your First Goal</button>
+                        <button class="btn-primary" onclick="openDgToday()" style="margin-top: 16px;">+ Add Your First Goal</button>
                     </div>
 
                     <div class="dg-heatmap-container" id="dgHeatmapContainer">
@@ -1192,6 +1213,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Floating To-Do Deadline Reminder Dock -->
+    <div id="todoReminderDock" class="todo-reminder-dock" aria-live="polite" aria-label="To-Do Deadline Alerts"></div>
 
     <!-- Toast -->
     <div class="toast" id="toast"></div>

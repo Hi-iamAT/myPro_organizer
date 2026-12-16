@@ -84,8 +84,6 @@ export const PwaModule = (() => {
             }
         });
 
-        btn.addEventListener('click', () => window.installFlowDesk?.());
-
         // Already installed / prompt resolved — hide the button.
         window.addEventListener('appinstalled', () => {
             deferredInstallPrompt = null;
